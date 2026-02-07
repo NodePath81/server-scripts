@@ -459,7 +459,7 @@ _write_ssh_keys() {
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" ]] && continue
         echo "$line" >> "$tmp_keys"
-        (( line_count++ ))
+        line_count=$((line_count + 1))
     done
 
     if [[ $line_count -eq 0 ]]; then
