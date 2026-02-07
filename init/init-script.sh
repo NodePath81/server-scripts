@@ -57,6 +57,26 @@ prompt_value() {
     echo "$value"
 }
 
+# Pipefail-safe random string generator from a fixed charset.
+random_from_charset() {
+    local length="$1" charset="$2"
+    local out="" bytes b idx charset_len
+
+    charset_len=${#charset}
+    [[ $charset_len -gt 0 ]] || fatal "random_from_charset called with empty charset."
+
+    while (( ${#out} < length )); do
+        bytes=$(od -An -N32 -tu1 /dev/urandom)
+        for b in $bytes; do
+            idx=$(( b % charset_len ))
+            out+="${charset:idx:1}"
+            (( ${#out} >= length )) && break
+        done
+    done
+
+    printf '%s' "$out"
+}
+
 # --- State management --------------------------------------------------------
 
 init_state() {
@@ -222,18 +242,16 @@ section_user() {
 
     # Random username: first char letter, rest alphanumeric, total 8
     local username
-    # shellcheck disable=SC2018,SC2019  # intentional ASCII-only ranges for credential generation
-    username="$(tr -dc 'a-z' < /dev/urandom | head -c 1)$(tr -dc 'a-z0-9' < /dev/urandom | head -c 7)"
+    username="$(random_from_charset 1 'abcdefghijklmnopqrstuvwxyz')$(random_from_charset 7 'abcdefghijklmnopqrstuvwxyz0123456789')"
     # Guard against (astronomically unlikely) collision
     while id "$username" &>/dev/null; do
-        # shellcheck disable=SC2018,SC2019
-        username="$(tr -dc 'a-z' < /dev/urandom | head -c 1)$(tr -dc 'a-z0-9' < /dev/urandom | head -c 7)"
+        username="$(random_from_charset 1 'abcdefghijklmnopqrstuvwxyz')$(random_from_charset 7 'abcdefghijklmnopqrstuvwxyz0123456789')"
     done
 
     # Random password: 12 chars from upper/lower/digits/punctuation
-    # The trailing '-' is intentional so tr treats it as a literal hyphen.
+    # Charset is explicitly restricted for deterministic, portable generation.
     local password
-    password=$(tr -dc 'A-Za-z0-9!@#$%^&*_+=-' < /dev/urandom | head -c 12)
+    password=$(random_from_charset 12 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*_+=-')
 
     useradd -m -s /bin/bash -G sudo "$username"
 
